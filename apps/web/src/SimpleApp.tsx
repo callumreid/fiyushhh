@@ -1,239 +1,100 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Engine, Scene, FreeCamera, Vector3, HemisphericLight, MeshBuilder, StandardMaterial, Color3 } from '@babylonjs/core'
+import React, { useEffect, useRef, useState } from 'react';
+import { Engine, Scene, FreeCamera, Vector3, HemisphericLight, ActionManager, ExecuteCodeAction } from '@babylonjs/core';
+import { Fish } from '@lunchtime-smash/fish';
+import { Stream, Food } from '@lunchtime-smash/underwater';
 
-// Simple demo to test the core game concept
 const SimpleApp: React.FC = () => {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const engineRef = useRef<Engine | null>(null)
-  const [gameState, setGameState] = useState<'menu' | 'game'>('menu')
-  const [fps, setFps] = useState(0)
-  const [players] = useState([
-    { id: 0, name: 'Alex Trebek', damage: 42, stocks: 2, color: '#ff6b6b' },
-    { id: 1, name: 'Cow', damage: 78, stocks: 1, color: '#4ecdc4' },
-    { id: 2, name: 'Dr Shen', damage: 13, stocks: 3, color: '#45b7d1' },
-    { id: 3, name: 'Angry Turkey', damage: 95, stocks: 1, color: '#f9ca24' }
-  ])
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<Engine | null>(null);
+  const [fps, setFps] = useState(0);
+  const [fishSize, setFishSize] = useState(0);
 
   useEffect(() => {
-    if (!canvasRef.current) return
+    if (!canvasRef.current) return;
 
-    // Initialize Babylon.js engine
     const engine = new Engine(canvasRef.current, true, {
       preserveDrawingBuffer: true,
       stencil: true,
       antialias: true,
-    })
-    engineRef.current = engine
+    });
+    engineRef.current = engine;
 
-    // Create scene
-    const scene = new Scene(engine)
+    const scene = new Scene(engine);
 
-    // Create camera
-    const camera = new FreeCamera('camera1', new Vector3(0, 8, -15), scene)
-    camera.setTarget(Vector3.Zero())
+    const camera = new FreeCamera('camera1', new Vector3(0, 5, -10), scene);
+    camera.setTarget(Vector3.Zero());
 
-    // Create light
-    const light = new HemisphericLight('light1', new Vector3(0, 1, 0), scene)
-    light.intensity = 0.7
+    const light = new HemisphericLight('light1', new Vector3(0, 1, 0), scene);
+    light.intensity = 0.7;
 
-    // Create stage (ground)
-    const ground = MeshBuilder.CreateGround('ground', { width: 40, height: 20 }, scene)
-    const groundMaterial = new StandardMaterial('groundMat', scene)
-    groundMaterial.diffuseColor = new Color3(0.4, 0.4, 0.4)
-    ground.material = groundMaterial
+    new Stream(scene);
 
-    // Create platforms
-    const leftPlatform = MeshBuilder.CreateBox('leftPlatform', { width: 8, height: 0.5, depth: 8 }, scene)
-    leftPlatform.position = new Vector3(-12, 4, 0)
-    const rightPlatform = MeshBuilder.CreateBox('rightPlatform', { width: 8, height: 0.5, depth: 8 }, scene)
-    rightPlatform.position = new Vector3(12, 4, 0)
+    const fish = new Fish(scene);
+    const foods: Food[] = [];
+    for (let i = 0; i < 10; i++) {
+      foods.push(new Food(scene, new Vector3(Math.random() * 20 - 10, 1, Math.random() * 10 - 5)));
+    }
 
-    // Create fighter cubes
-    const fighters: any[] = []
-    players.forEach((player, index) => {
-      const fighter = MeshBuilder.CreateBox(`fighter${index}`, { size: 2, height: 3, depth: 1 }, scene)
-      fighter.position = new Vector3((index - 1.5) * 8, 2, 0)
-      
-      const material = new StandardMaterial(`fighterMat${index}`, scene)
-      material.diffuseColor = Color3.FromHexString(player.color)
-      fighter.material = material
-      
-      fighters.push(fighter)
-    })
-
-    // Simple animation
-    let time = 0
-    engine.runRenderLoop(() => {
-      time += 0.02
-      
-      // Animate fighters
-      fighters.forEach((fighter, index) => {
-        fighter.position.y = 2 + Math.sin(time + index) * 0.5
-        fighter.rotation.y = time * 0.5
+    const inputMap: { [key: string]: boolean } = {};
+    scene.actionManager = new ActionManager(scene);
+    scene.actionManager.registerAction(
+      new ExecuteCodeAction(ActionManager.OnKeyDownTrigger, (evt) => {
+        inputMap[evt.sourceEvent.key] = evt.sourceEvent.type === 'keydown';
       })
-      
-      scene.render()
-      setFps(Math.round(engine.getFps()))
-    })
+    );
+    scene.actionManager.registerAction(
+      new ExecuteCodeAction(ActionManager.OnKeyUpTrigger, (evt) => {
+        inputMap[evt.sourceEvent.key] = evt.sourceEvent.type === 'keydown';
+      })
+    );
 
-    // Handle resize
-    const handleResize = () => {
-      engine.resize()
-    }
-    window.addEventListener('resize', handleResize)
-
-    // Handle keyboard input
-    const handleKeyPress = (event: KeyboardEvent) => {
-      if (event.code === 'Enter' && gameState === 'menu') {
-        setGameState('game')
-      } else if (event.code === 'Escape') {
-        setGameState('menu')
+    engine.runRenderLoop(() => {
+      if (inputMap['w']) {
+        fish.getMesh().position.z += 0.1;
       }
-    }
-    window.addEventListener('keydown', handleKeyPress)
+      if (inputMap['s']) {
+        fish.getMesh().position.z -= 0.1;
+      }
+      if (inputMap['a']) {
+        fish.getMesh().position.x -= 0.1;
+      }
+      if (inputMap['d']) {
+        fish.getMesh().position.x += 0.1;
+      }
+
+      foods.forEach((food, index) => {
+        if (fish.getMesh().intersectsMesh(food.getMesh(), false)) {
+          fish.grow();
+          food.getMesh().dispose();
+          foods.splice(index, 1);
+        }
+      });
+      setFishSize(fish.getSize());
+      scene.render();
+      setFps(Math.round(engine.getFps()));
+    });
+
+    const handleResize = () => {
+      engine.resize();
+    };
+    window.addEventListener('resize', handleResize);
 
     return () => {
-      window.removeEventListener('resize', handleResize)
-      window.removeEventListener('keydown', handleKeyPress)
-      engine.dispose()
-    }
-  }, [])
+      window.removeEventListener('resize', handleResize);
+      engine.dispose();
+    };
+  }, []);
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative', background: '#000' }}>
+    <div style={{ width: '100%', height: '100%', position: 'relative', background: '#87CEEB' }}>
       <canvas
         ref={canvasRef}
         style={{ width: '100%', height: '100%', display: 'block' }}
       />
-      
-      {/* Title Screen */}
-      {gameState === 'menu' && (
-        <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          background: 'rgba(0, 0, 0, 0.8)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'white',
-          fontFamily: 'Arial, sans-serif',
-          zIndex: 1000
-        }}>
-          <h1 style={{ fontSize: '72px', marginBottom: '20px', textShadow: '4px 4px 8px rgba(0, 0, 0, 0.5)' }}>
-            LUNCHTIME <span style={{ color: '#ffd700' }}>SMASH</span>
-          </h1>
-          <p style={{ fontSize: '24px', marginBottom: '40px' }}>
-            Fast-paced platform fighter for Fire TV
-          </p>
-          <button
-            onClick={() => setGameState('game')}
-            style={{
-              background: 'rgba(255, 255, 255, 0.2)',
-              border: '3px solid #ffd700',
-              color: 'white',
-              fontSize: '32px',
-              fontWeight: 'bold',
-              padding: '16px 48px',
-              borderRadius: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            START GAME
-          </button>
-          <p style={{ position: 'absolute', bottom: '40px', fontSize: '16px', opacity: 0.7 }}>
-            Press Enter to start • Use Arrow keys to move • This is a demo!
-          </p>
-        </div>
-      )}
-
-      {/* Game HUD */}
-      {gameState === 'game' && (
-        <>
-          {/* Player HUDs */}
-          {players.map((player, index) => {
-            const positions = [
-              { top: '20px', left: '20px' },
-              { top: '20px', right: '20px' },
-              { bottom: '20px', left: '20px' },
-              { bottom: '20px', right: '20px' }
-            ]
-            
-            return (
-              <div
-                key={player.id}
-                style={{
-                  position: 'absolute',
-                  ...positions[index],
-                  background: 'rgba(0, 0, 0, 0.8)',
-                  borderRadius: '8px',
-                  padding: '12px',
-                  minWidth: '120px',
-                  border: `2px solid ${player.color}`,
-                  color: 'white',
-                  fontFamily: 'Arial, sans-serif'
-                }}
-              >
-                <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>
-                  P{index + 1} - {player.name}
-                </div>
-                <div style={{ 
-                  color: player.damage > 100 ? '#ff4757' : '#ffffff',
-                  fontSize: '24px',
-                  fontWeight: 'bold',
-                  textAlign: 'center'
-                }}>
-                  {player.damage}%
-                </div>
-                <div style={{ display: 'flex', gap: '4px', marginTop: '8px', justifyContent: 'center' }}>
-                  {Array.from({ length: player.stocks }, (_, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        width: '12px',
-                        height: '12px',
-                        borderRadius: '50%',
-                        backgroundColor: player.color,
-                        border: '1px solid white'
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-
-          {/* Instructions */}
-          <div style={{
-            position: 'absolute',
-            bottom: '50%',
-            left: '50%',
-            transform: 'translate(-50%, 50%)',
-            color: 'white',
-            textAlign: 'center',
-            background: 'rgba(0, 0, 0, 0.5)',
-            padding: '20px',
-            borderRadius: '8px',
-            fontFamily: 'Arial, sans-serif'
-          }}>
-            <div style={{ fontSize: '18px', marginBottom: '10px' }}>🎮 DEMO MODE 🎮</div>
-            <div>Complete game systems implemented!</div>
-            <div style={{ fontSize: '14px', opacity: 0.8, marginTop: '10px' }}>
-              Press ESC for menu • All 8 fighters & 5 stages ready
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Performance Monitor */}
       <div style={{
         position: 'absolute',
         top: '10px',
-        left: '50%',
-        transform: 'translateX(-50%)',
+        left: '10px',
         background: 'rgba(0, 0, 0, 0.7)',
         color: 'white',
         padding: '8px 12px',
@@ -242,10 +103,10 @@ const SimpleApp: React.FC = () => {
         fontSize: '12px',
         zIndex: 1000,
       }}>
-        FPS: {fps} | Engine: Babylon.js | Status: MVP Complete ✅
+        FPS: {fps} | Size: {fishSize.toFixed(2)}
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default SimpleApp
+export default SimpleApp;

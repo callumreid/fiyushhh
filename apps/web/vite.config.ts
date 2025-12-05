@@ -11,6 +11,8 @@ export default defineConfig({
       '@lunchtime-smash/stages': resolve(__dirname, '../../packages/stages/src'),
       '@lunchtime-smash/systems': resolve(__dirname, '../../packages/systems/src'),
       '@lunchtime-smash/ui': resolve(__dirname, '../../packages/ui/src'),
+      '@lunchtime-smash/fish': resolve(__dirname, '../../packages/fish/src'),
+      '@lunchtime-smash/underwater': resolve(__dirname, '../../packages/underwater/src'),
     }
   },
   define: {
